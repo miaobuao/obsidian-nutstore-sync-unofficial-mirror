@@ -1,0 +1,31 @@
+name: Sync official plugin to Gitee
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency: gitee-mirror
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download and verify official assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash download.sh
+      - name: Publish plugin files
+        env:
+          GITEE_SSH_KEY: ${{ secrets.GITEE_SSH_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$GITEE_SSH_KEY" > "$RUNNER_TEMP/mirror_key"
+          unset GITEE_SSH_KEY
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/gitee_known_hosts"
+          bash publish.sh

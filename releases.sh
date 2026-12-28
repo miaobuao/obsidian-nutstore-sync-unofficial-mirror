@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 post() {
   local url=$1
   shift
-  printf %s "$GITEE_TOKEN" | curl --silent --show-error --fail --max-time 180 --form 'access_token=<-' "$@" "$url"
+  printf %s "$GITEE_TOKEN" | curl --http1.1 -H "Expect:" --silent --show-error --fail --max-time 180 --form 'access_token=<-' "$@" "$url"
 }
 
 gh api --paginate "repos/$upstream/releases?per_page=100" |
@@ -24,6 +24,13 @@ while true; do
   page=$((page + 1))
 done
 
+# Publish new versions in order so the last release stays current.
+# Repair partially uploaded versions after publishing new ones.
+jq -sc --slurpfile existing "$work/existing" '
+  ($existing | map(.tag_name)) as $tags |
+  sort_by(.tag_name as $tag | ($tags | index($tag)) != null)[]' "$work/releases" > "$work/ordered"
+
+failed=0
 while IFS= read -r release; do
   tag=$(jq -er .tag_name <<< "$release")
   [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -49,7 +56,13 @@ while IFS= read -r release; do
   fi
   id=$(jq -er '.id | numbers' <<< "$current")
   for file in "${missing[@]}"; do
-    post "$api/$id/attach_files" -F "file=@$work/assets/$file" >/dev/null
+    echo "Uploading $tag/$file"
+    if ! post "$api/$id/attach_files" -F "file=@$work/assets/$file" >/dev/null; then
+      echo "::error::Upload failed for $tag/$file"
+      failed=1
+      break
+    fi
   done
   rm -r "$work/assets"
-done < "$work/releases"
+done < "$work/ordered"
+exit "$failed"

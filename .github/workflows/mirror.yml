@@ -11,7 +11,7 @@ concurrency: gitee-mirror
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,3 +29,13 @@ jobs:
           unset GITEE_SSH_KEY
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/gitee_known_hosts"
           bash publish.sh
+      - name: Backfill and update Gitee releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [[ -z "$GITEE_TOKEN" ]]; then
+            echo "::warning::Set GITEE_TOKEN to enable Gitee releases"
+            exit 0
+          fi
+          bash releases.sh

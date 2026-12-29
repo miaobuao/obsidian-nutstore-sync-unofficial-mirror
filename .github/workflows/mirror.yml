@@ -1,7 +1,7 @@
 name: Sync official plugin to Gitee
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '0 12 * * *' # 每天 20:00（北京时间）
   workflow_dispatch:
 
 permissions:
